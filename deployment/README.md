@@ -147,10 +147,31 @@ path**, preferably read-only. If that mapping is unavailable, copy approved file
 the isolated Blender environment and update the reviewed snippet to its local paths;
 do not expose the full host home directory. Mounting files does not make them safe.
 
-After review and all checks, `deployment/launch.sh` starts an explicitly authorized
-stdio session and its firewall dependency. Set `ASSET_CACHE_DIR` to the mounted
-`/Volumes/<volume>/cache`; the launcher fails if the volume is not mounted. After a
-reboot, attach the dedicated disk image again before launching. The launcher does not
-register an MCP client. Stop the sidecar when finished with `docker compose -p
-blender-assets-trial down`. Provider/CDN hosts and redirect chains still need independent
-verification before allowing any additional hosts.
+## Shared service on macOS
+
+After reviewing the deployment, build the server with the dedicated cache mounted
+and `ASSET_CACHE_DIR` exported as above. Use the same project name as the launcher.
+
+```sh
+docker compose -p blender-assets-trial build server
+```
+
+Point each stdio client at the same absolute `deployment/launch.sh` path with
+the same cache environment. The launcher checks the mount and uses macOS
+`shlock` to serialize startup. Compose starts one persistent server alongside
+the firewall and waits for both to be healthy. Each client then runs a small
+`docker exec -i` relay connected to a private Unix socket inside the server.
+Sessions have separate MCP state. Provider calls queue on one worker to protect
+the shared cache. Neither container publishes a port.
+
+After reboot, start Docker Desktop and remount the disk image before reconnecting
+clients. The first connection starts the pair. Closing clients leaves them up.
+To test two clients and a disconnect, run `python3 deployment/smoke.py` from
+the checkout. Add `--online` to also search Poly Haven (may refresh the catalog).
+To stop both containers after disconnecting clients, run
+`docker compose -p blender-assets-trial --profile server down`. Rebuilding and
+recreating the service disconnects all clients. No client configuration is
+written by the launcher.
+
+Provider/CDN hosts and redirect chains still need independent verification
+before allowing any additional hosts.

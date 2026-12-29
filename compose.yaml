@@ -45,5 +45,12 @@ services:
     pids_limit: 128
     mem_limit: 1g
     cpus: 2
-    stdin_open: true
-    tty: false
+    entrypoint: ["/app/.venv/bin/python", "-m", "blender_assets_mcp.shared", "serve"]
+    init: true
+    healthcheck:
+      test: ["CMD", "test", "-S", "/tmp/blender-assets.sock"]
+      interval: 5s
+      start_period: 10s
+      start_interval: 1s
+      timeout: 2s
+      retries: 3

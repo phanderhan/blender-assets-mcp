@@ -1,5 +1,7 @@
 """MCP server: search and download free Blender assets."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from functools import wraps
 
 from mcp.server.fastmcp import FastMCP
 
@@ -20,7 +22,6 @@ mcp = FastMCP(
 )
 
 
-@mcp.tool()
 def search_free_assets(
     query: str,
     kind: str = "any",
@@ -51,7 +52,6 @@ def search_free_assets(
     return out
 
 
-@mcp.tool()
 def download_free_asset(source: str, asset_id: str, resolution: str = "1k") -> dict:
     """Download a free asset into the local cache and return how to import it.
 
@@ -64,6 +64,22 @@ def download_free_asset(source: str, asset_id: str, resolution: str = "1k") -> d
     if source not in SOURCES:
         raise ValueError(f"source must be one of {tuple(SOURCES)}")
     return {"source": source, "id": asset_id, **SOURCES[source].fetch(asset_id, resolution.lower())}
+
+
+# Keep blocking provider calls off the session loop. Serialize cache mutations.
+_worker = ThreadPoolExecutor(max_workers=1)
+
+
+def _register(tool):
+    @wraps(tool)
+    async def invoke(**arguments):
+        return await asyncio.get_running_loop().run_in_executor(_worker, lambda: tool(**arguments))
+
+    mcp.tool()(invoke)
+
+
+_register(search_free_assets)
+_register(download_free_asset)
 
 
 def main() -> None:

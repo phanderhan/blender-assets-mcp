@@ -8,22 +8,22 @@ from .common import CC0, KINDS, cache_dir, cached_asset, download, get_json, ins
 
 TYPES = {"model": "models", "material": "textures", "hdri": "hdris"}
 CATALOG_TTL = 86400
-_catalogs: dict[str, dict] = {}
+_catalogs: dict[str, tuple[float, dict]] = {}
 
 
 def catalog(kind: str) -> dict:
     """All assets of a kind, keyed by id. The API has no search, so we filter locally."""
     ph_type = TYPES[kind]
-    if ph_type not in _catalogs:
+    if ph_type not in _catalogs or time.time() >= _catalogs[ph_type][0]:
         cached = cache_dir() / f"polyhaven-{ph_type}.json"
         if cached.exists() and time.time() - cached.stat().st_mtime < CATALOG_TTL:
-            _catalogs[ph_type] = json.loads(cached.read_text())
+            data = json.loads(cached.read_text())
         else:
             data = get_json("https://api.polyhaven.com/assets", {"type": ph_type})
             cached.parent.mkdir(parents=True, exist_ok=True)
             cached.write_text(json.dumps(data))
-            _catalogs[ph_type] = data
-    return _catalogs[ph_type]
+        _catalogs[ph_type] = (cached.stat().st_mtime + CATALOG_TTL, data)
+    return _catalogs[ph_type][1]
 
 
 def search(query: str, kinds: list[str], limit: int) -> list[dict]:
