@@ -169,6 +169,74 @@ def cached_asset(source: str, asset_id: str, resolution: str, metadata: dict, po
         shutil.rmtree(stage, ignore_errors=True)
 
 
+def list_cached_assets(
+    sources: list[str] | None = None,
+    kind: str = "any",
+    query: str = "",
+) -> dict:
+    """List verified assets currently stored in the local cache directory."""
+    root = cache_dir()
+    kinds = set(KINDS) if kind == "any" else {kind}
+    words = query.lower().split()
+    source_filter = set(sources) if sources is not None else None
+    assets: list[dict] = []
+    if root.is_dir():
+        for manifest_path in root.glob("*/v2/*/*/*/manifest.json"):
+            try:
+                manifest = json.loads(manifest_path.read_text())
+                ident = manifest["identity"]
+                source = ident["source"]
+                asset_id = ident["id"]
+                resolution = ident["resolution"]
+                asset_kind = ident.get("kind", "")
+                if not all(isinstance(v, str) and v for v in (source, asset_id, resolution)):
+                    continue
+                if source_filter is not None and source not in source_filter:
+                    continue
+                if asset_kind not in kinds:
+                    continue
+                expected_dir = asset_dir(source, asset_id, resolution).resolve()
+                if manifest_path.parent.resolve() != expected_dir:
+                    continue
+                files = manifest["files"]
+                main = manifest["main"]
+                if not isinstance(files, dict) or not files or not isinstance(main, str):
+                    continue
+                if not all(isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and v >= 0
+                           for k, v in files.items()):
+                    continue
+                data = manifest_path.parent / "data"
+                if not data.is_dir():
+                    continue
+                main_path = inside(data, main) if main else data
+                if main and not main_path.is_file():
+                    continue
+                name = ident.get("name") if isinstance(ident.get("name"), str) and ident.get("name") else asset_id
+                haystack = f"{source} {asset_id} {name} {asset_kind} {resolution}".lower()
+                if words and not all(w in haystack for w in words):
+                    continue
+                assets.append({
+                    "source": source,
+                    "id": asset_id,
+                    "name": name,
+                    "kind": asset_kind,
+                    "resolution": resolution,
+                    "license": ident.get("license", "") if isinstance(ident.get("license"), str) else "",
+                    "size_bytes": sum(files.values()),
+                    "file_count": len(files),
+                    "path": str(main_path),
+                })
+            except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+                continue
+    assets.sort(key=lambda a: (a["source"], a["name"].lower(), a["id"], a["resolution"]))
+    return {
+        "cache_dir": str(root),
+        "count": len(assets),
+        "total_bytes": sum(a["size_bytes"] for a in assets),
+        "assets": assets,
+    }
+
+
 def words_matched(words: list[str], text: str) -> int:
     """Count query words found in a word of text, or sharing its stem ("wooden" matches "wood")."""
     tokens = {t for t in re.split(r"[^a-z0-9]+", text.lower()) if len(t) >= 3}

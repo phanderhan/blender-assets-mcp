@@ -164,8 +164,12 @@ the firewall and waits for both to be healthy. Each client then runs a small
 Sessions have separate MCP state. Provider calls queue on one worker to protect
 the shared cache. Neither container publishes a port.
 
-After reboot, start Docker Desktop and remount the disk image before reconnecting
+After reboot, start Docker Desktop (and remount the disk image if you used a
+disk image instead of a native quota-limited APFS volume) before reconnecting
 clients. The first connection starts the pair. Closing clients leaves them up.
+To inspect downloaded assets in the cache without hitting the network, call the
+`list_cached_assets` MCP tool or run `./deployment/list-assets.py` (supports
+`--source`, `--kind`, `--paths`, and `--json`).
 To test two clients and a disconnect, run `python3 deployment/smoke.py` from
 the checkout. Add `--online` to also search Poly Haven (may refresh the catalog).
 To stop both containers after disconnecting clients, run

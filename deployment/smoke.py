@@ -52,6 +52,7 @@ def check():
             assert {t["name"] for t in tools} == {
                 "search_free_assets",
                 "download_free_asset",
+                "list_cached_assets",
             }
         close(clients[0])
         assert request(clients[1], "ping", {}, 3) == {}
